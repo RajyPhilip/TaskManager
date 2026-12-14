@@ -9,12 +9,10 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@vitejs/plugin-react": "^4.3.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "task-manager-mern": "file:.."
-  },
-  "devDependencies": {
-    "@vitejs/plugin-react": "^4.3.1",
+    "task-manager-mern": "file:..",
     "vite": "^5.4.0"
   }
 }
