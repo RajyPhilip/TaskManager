@@ -41,6 +41,10 @@ export const authApi = {
     request('/auth/register/request-otp', { method: 'POST', body: JSON.stringify(payload) }),
   verifyRegisterOtp: (payload) =>
     request('/auth/register/verify-otp', { method: 'POST', body: JSON.stringify(payload) }),
+  requestPasswordResetOtp: (payload) =>
+    request('/auth/forgot-password/request-otp', { method: 'POST', body: JSON.stringify(payload) }),
+  resetPasswordWithOtp: (payload) =>
+    request('/auth/forgot-password/reset', { method: 'POST', body: JSON.stringify(payload) }),
   login: (payload) =>
     request('/auth/login', { method: 'POST', body: JSON.stringify(payload) }),
   getMe: () => request('/auth/me'),

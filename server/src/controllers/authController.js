@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const OtpVerification = require('../models/OtpVerification');
+const PasswordReset = require('../models/PasswordReset');
 const User = require('../models/User');
 const { sendOtpEmail } = require('../services/mailer');
 const asyncHandler = require('../utils/asyncHandler');
@@ -45,6 +46,47 @@ function isOtpMatch(candidateOtp, storedHash) {
   return crypto.timingSafeEqual(candidateBuf, storedBuf);
 }
 
+async function ensureResendCooldown(Model, email) {
+  const existingPending = await Model.findOne({ email });
+  if (existingPending && Date.now() - existingPending.lastSentAt.getTime() < RESEND_COOLDOWN_MS) {
+    const waitSeconds = Math.ceil(
+      (RESEND_COOLDOWN_MS - (Date.now() - existingPending.lastSentAt.getTime())) / 1000
+    );
+    throw createHttpError(`Please wait ${waitSeconds}s before requesting a new code.`, 429);
+  }
+}
+
+async function verifyOtpRecord(Model, email, otp) {
+  const cleanOtp = String(otp || '').trim();
+  if (!email || !/^\d{6}$/.test(cleanOtp)) {
+    throw createHttpError('Email and a valid 6-digit verification code are required.', 400);
+  }
+
+  const record = await Model.findOne({ email });
+  if (!record || record.expiresAt.getTime() < Date.now()) {
+    if (record) await Model.deleteOne({ _id: record._id });
+    throw createHttpError('Verification code has expired. Please request a new one.', 400);
+  }
+
+  if (record.attempts >= MAX_OTP_ATTEMPTS) {
+    throw createHttpError('Too many failed attempts. Please request a new verification code.', 429);
+  }
+
+  if (!isOtpMatch(cleanOtp, record.otpHash)) {
+    record.attempts += 1;
+    await record.save();
+    const remaining = MAX_OTP_ATTEMPTS - record.attempts;
+    throw createHttpError(
+      remaining > 0
+        ? `Invalid verification code. ${remaining} attempt${remaining === 1 ? '' : 's'} left.`
+        : 'Too many failed attempts. Please request a new verification code.',
+      400
+    );
+  }
+
+  return record;
+}
+
 const requestRegisterOtp = asyncHandler(async (req, res) => {
   const { name, email, password } = req.body;
 
@@ -63,13 +105,7 @@ const requestRegisterOtp = asyncHandler(async (req, res) => {
     throw createHttpError('An account with this email already exists.', 409);
   }
 
-  const existingPending = await OtpVerification.findOne({ email: normalizedEmail });
-  if (existingPending && Date.now() - existingPending.lastSentAt.getTime() < RESEND_COOLDOWN_MS) {
-    const waitSeconds = Math.ceil(
-      (RESEND_COOLDOWN_MS - (Date.now() - existingPending.lastSentAt.getTime())) / 1000
-    );
-    throw createHttpError(`Please wait ${waitSeconds}s before requesting a new code.`, 429);
-  }
+  await ensureResendCooldown(OtpVerification, normalizedEmail);
 
   const otp = String(crypto.randomInt(100000, 1000000));
   const passwordHash = await bcrypt.hash(password, 10);
@@ -95,6 +131,7 @@ const requestRegisterOtp = asyncHandler(async (req, res) => {
       name: trimmedName,
       otp,
       expiresInMinutes: OTP_EXPIRY_MINUTES,
+      purpose: 'register',
     });
   } catch (err) {
     await OtpVerification.deleteOne({ email: normalizedEmail });
@@ -111,33 +148,8 @@ const requestRegisterOtp = asyncHandler(async (req, res) => {
 const verifyRegisterOtp = asyncHandler(async (req, res) => {
   const { email, otp } = req.body;
   const normalizedEmail = email?.trim().toLowerCase() || '';
-  const cleanOtp = String(otp || '').trim();
 
-  if (!normalizedEmail || !/^\d{6}$/.test(cleanOtp)) {
-    throw createHttpError('Email and a valid 6-digit verification code are required.', 400);
-  }
-
-  const record = await OtpVerification.findOne({ email: normalizedEmail });
-  if (!record || record.expiresAt.getTime() < Date.now()) {
-    if (record) await OtpVerification.deleteOne({ _id: record._id });
-    throw createHttpError('Verification code has expired. Please request a new one.', 400);
-  }
-
-  if (record.attempts >= MAX_OTP_ATTEMPTS) {
-    throw createHttpError('Too many failed attempts. Please request a new verification code.', 429);
-  }
-
-  if (!isOtpMatch(cleanOtp, record.otpHash)) {
-    record.attempts += 1;
-    await record.save();
-    const remaining = MAX_OTP_ATTEMPTS - record.attempts;
-    throw createHttpError(
-      remaining > 0
-        ? `Invalid verification code. ${remaining} attempt${remaining === 1 ? '' : 's'} left.`
-        : 'Too many failed attempts. Please request a new verification code.',
-      400
-    );
-  }
+  const record = await verifyOtpRecord(OtpVerification, normalizedEmail, otp);
 
   const existingUser = await User.findOne({ email: normalizedEmail });
   if (existingUser) {
@@ -161,6 +173,82 @@ const verifyRegisterOtp = asyncHandler(async (req, res) => {
     success: true,
     token,
     user: formatUserResponse(user),
+  });
+});
+
+const requestPasswordResetOtp = asyncHandler(async (req, res) => {
+  const normalizedEmail = req.body.email?.trim().toLowerCase() || '';
+
+  if (!/^\S+@\S+\.\S+$/.test(normalizedEmail)) {
+    throw createHttpError('Please provide a valid email address.', 400);
+  }
+
+  const user = await User.findOne({ email: normalizedEmail });
+  if (!user) {
+    throw createHttpError('No account found with this email address.', 404);
+  }
+
+  await ensureResendCooldown(PasswordReset, normalizedEmail);
+
+  const otp = String(crypto.randomInt(100000, 1000000));
+  const expiresAt = new Date(Date.now() + OTP_EXPIRY_MINUTES * 60 * 1000);
+
+  await PasswordReset.findOneAndUpdate(
+    { email: normalizedEmail },
+    {
+      email: normalizedEmail,
+      otpHash: hashOtp(otp),
+      attempts: 0,
+      lastSentAt: new Date(),
+      expiresAt,
+    },
+    { upsert: true, new: true, setDefaultsOnInsert: true }
+  );
+
+  try {
+    await sendOtpEmail({
+      to: normalizedEmail,
+      name: user.name,
+      otp,
+      expiresInMinutes: OTP_EXPIRY_MINUTES,
+      purpose: 'reset',
+    });
+  } catch (err) {
+    await PasswordReset.deleteOne({ email: normalizedEmail });
+    throw err;
+  }
+
+  res.json({
+    success: true,
+    message: `Password reset code sent to ${normalizedEmail}.`,
+    expiresInMinutes: OTP_EXPIRY_MINUTES,
+  });
+});
+
+const resetPasswordWithOtp = asyncHandler(async (req, res) => {
+  const { email, otp, newPassword } = req.body;
+  const normalizedEmail = email?.trim().toLowerCase() || '';
+
+  if (!newPassword || String(newPassword).length < 6) {
+    throw createHttpError('New password must be at least 6 characters.', 400);
+  }
+
+  const record = await verifyOtpRecord(PasswordReset, normalizedEmail, otp);
+
+  const user = await User.findOne({ email: normalizedEmail }).select('+password');
+  if (!user) {
+    await PasswordReset.deleteOne({ _id: record._id });
+    throw createHttpError('Account not found.', 404);
+  }
+
+  user.password = String(newPassword);
+  await user.save();
+
+  await PasswordReset.deleteOne({ _id: record._id });
+
+  res.json({
+    success: true,
+    message: 'Password updated successfully. Sign in with your new password.',
   });
 });
 
@@ -195,6 +283,8 @@ const getMe = asyncHandler(async (req, res) => {
 module.exports = {
   requestRegisterOtp,
   verifyRegisterOtp,
+  requestPasswordResetOtp,
+  resetPasswordWithOtp,
   login,
   getMe,
 };

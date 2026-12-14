@@ -57,17 +57,24 @@ function escapeHtml(text) {
     .replace(/"/g, '&quot;');
 }
 
-async function sendOtpEmail({ to, name, otp, expiresInMinutes = 10 }) {
-  const transporter = getTransporter();
-  const { from } = getSmtpConfig();
+function buildOtpEmailContent({ name, otp, expiresInMinutes, purpose }) {
   const safeName = escapeHtml(name);
+  const isReset = purpose === 'reset';
+
+  const heading = isReset ? 'Reset your TaskFlow password' : 'Verify your TaskFlow account';
+  const intro = isReset
+    ? `Hi ${safeName}, enter the 6-digit verification code below to choose a new password for your account.`
+    : `Hi ${safeName}, enter the 6-digit verification code below to finish creating your account.`;
+  const subject = isReset
+    ? `${otp} is your TaskFlow password reset code`
+    : `${otp} is your TaskFlow verification code`;
 
   const html = `
     <div style="font-family: 'Segoe UI', Roboto, Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; background: #f8fafc; border-radius: 12px;">
       <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 28px;">
-        <h2 style="margin: 0 0 8px; color: #0f172a; font-size: 20px;">Verify your TaskFlow account</h2>
+        <h2 style="margin: 0 0 8px; color: #0f172a; font-size: 20px;">${heading}</h2>
         <p style="margin: 0 0 20px; color: #475569; font-size: 14px; line-height: 1.5;">
-          Hi ${safeName}, enter the 6-digit verification code below to finish creating your account.
+          ${intro}
         </p>
         <div style="background: #eef2ff; border: 1px dashed #6366f1; border-radius: 10px; padding: 16px; text-align: center; margin-bottom: 20px;">
           <span style="font-size: 30px; font-weight: 800; letter-spacing: 8px; color: #4338ca;">${otp}</span>
@@ -79,18 +86,35 @@ async function sendOtpEmail({ to, name, otp, expiresInMinutes = 10 }) {
     </div>
   `;
 
+  const text = isReset
+    ? `Hi ${name},\n\nYour TaskFlow password reset code is: ${otp}\n\nThis code expires in ${expiresInMinutes} minutes.`
+    : `Hi ${name},\n\nYour TaskFlow verification code is: ${otp}\n\nThis code expires in ${expiresInMinutes} minutes.`;
+
+  return { subject, html, text };
+}
+
+async function sendOtpEmail({ to, name, otp, expiresInMinutes = 10, purpose = 'register' }) {
+  const transporter = getTransporter();
+  const { from } = getSmtpConfig();
+  const { subject, html, text } = buildOtpEmailContent({
+    name,
+    otp,
+    expiresInMinutes,
+    purpose,
+  });
+
   try {
     await transporter.sendMail({
       from,
       to,
-      subject: `${otp} is your TaskFlow verification code`,
-      text: `Hi ${name},\n\nYour TaskFlow verification code is: ${otp}\n\nThis code expires in ${expiresInMinutes} minutes.`,
+      subject,
+      text,
       html,
     });
   } catch (err) {
     const error = new Error(
       err.code === 'EAUTH'
-        ? 'Google SMTP authentication failed. Check SMTP_USER and your Gmail App Password.'
+        ? 'Google SMTP authentication failed. Check SMTP_USER/SMTP_USERNAME and your Gmail App Password.'
         : 'Unable to send verification email right now. Please try again.'
     );
     error.statusCode = 502;

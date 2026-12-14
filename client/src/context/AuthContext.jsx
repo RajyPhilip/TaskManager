@@ -70,19 +70,37 @@ export function AuthProvider({ children }) {
     [persistAuth]
   );
 
-  const requestRegisterOtp = useCallback(async (payload) => {
+  const runOtpAction = useCallback(async (apiFn, payload, fallbackMessage) => {
     setAuthLoading(true);
     setAuthError('');
     try {
-      const res = await authApi.requestRegisterOtp(payload);
+      const res = await apiFn(payload);
       return { ok: true, message: res.message };
     } catch (err) {
-      setAuthError(err.message || 'Failed to send verification code.');
+      setAuthError(err.message || fallbackMessage);
       return { ok: false };
     } finally {
       setAuthLoading(false);
     }
   }, []);
+
+  const requestRegisterOtp = useCallback(
+    (payload) =>
+      runOtpAction(authApi.requestRegisterOtp, payload, 'Failed to send verification code.'),
+    [runOtpAction]
+  );
+
+  const requestPasswordResetOtp = useCallback(
+    (payload) =>
+      runOtpAction(authApi.requestPasswordResetOtp, payload, 'Failed to send reset code.'),
+    [runOtpAction]
+  );
+
+  const resetPasswordWithOtp = useCallback(
+    (payload) =>
+      runOtpAction(authApi.resetPasswordWithOtp, payload, 'Failed to reset password.'),
+    [runOtpAction]
+  );
 
   const verifyRegisterOtp = useCallback(
     async (payload) => {
@@ -133,6 +151,8 @@ export function AuthProvider({ children }) {
       login,
       requestRegisterOtp,
       verifyRegisterOtp,
+      requestPasswordResetOtp,
+      resetPasswordWithOtp,
       continueAsGuest,
       logout,
       clearAuthError,
@@ -146,6 +166,8 @@ export function AuthProvider({ children }) {
       login,
       requestRegisterOtp,
       verifyRegisterOtp,
+      requestPasswordResetOtp,
+      resetPasswordWithOtp,
       continueAsGuest,
       logout,
       clearAuthError,

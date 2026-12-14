@@ -3,6 +3,19 @@ const mongoose = require('mongoose');
 
 let connectionPromise = null;
 
+function resolveDbName(uri) {
+  if (process.env.MONGODB_DB) {
+    return process.env.MONGODB_DB.trim();
+  }
+  try {
+    const parsed = new URL(uri.replace(/^mongodb(\+srv)?:\/\//, 'https://'));
+    const pathDb = parsed.pathname.replace(/^\/+/, '').trim();
+    return pathDb || 'taskmanager';
+  } catch {
+    return 'taskmanager';
+  }
+}
+
 const connectDB = async () => {
   // Already connected
   if (mongoose.connection.readyState === 1) {
@@ -18,8 +31,13 @@ const connectDB = async () => {
     throw new Error('MONGODB_URI is not configured');
   }
 
+  const dbName = resolveDbName(process.env.MONGODB_URI);
+
   connectionPromise = mongoose
-    .connect(process.env.MONGODB_URI)
+    .connect(process.env.MONGODB_URI, {
+      dbName,
+      bufferCommands: false,
+    })
     .then((connection) => {
       console.log('MongoDB Atlas Connected Successfully');
       console.log(`Database: ${connection.connection.name}`);

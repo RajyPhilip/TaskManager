@@ -20,25 +20,34 @@ const HIGHLIGHTS = [
   },
 ];
 
+const EMAIL_REGEX = /^\S+@\S+\.\S+$/;
+
 export function AuthForm() {
   const {
     login,
     requestRegisterOtp,
     verifyRegisterOtp,
+    requestPasswordResetOtp,
+    resetPasswordWithOtp,
     continueAsGuest,
     authLoading,
     authError,
     clearAuthError,
   } = useAuth();
 
-  const [mode, setMode] = useState('login');
+  const [mode, setMode] = useState('login'); // 'login' | 'register' | 'forgot'
   const [registerStep, setRegisterStep] = useState('details'); // 'details' | 'otp'
+  const [forgotStep, setForgotStep] = useState('email'); // 'email' | 'reset'
+
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [otp, setOtp] = useState('');
   const [resendCooldown, setResendCooldown] = useState(0);
   const [statusMessage, setStatusMessage] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
   const [validationError, setValidationError] = useState('');
 
   useEffect(() => {
@@ -47,38 +56,38 @@ export function AuthForm() {
     return () => clearTimeout(timer);
   }, [resendCooldown]);
 
+  const resetMessages = () => {
+    setStatusMessage('');
+    setSuccessMessage('');
+    setValidationError('');
+    clearAuthError();
+  };
+
   const switchMode = (nextMode) => {
     setMode(nextMode);
     setRegisterStep('details');
+    setForgotStep('email');
     setOtp('');
-    setStatusMessage('');
-    setValidationError('');
-    clearAuthError();
+    setNewPassword('');
+    setConfirmPassword('');
+    resetMessages();
   };
 
-  const validateRegistrationDetails = () => {
+  const handleRequestRegisterOtp = async () => {
     if (name.trim().length < 2) {
-      return 'Name must be at least 2 characters.';
+      setValidationError('Name must be at least 2 characters.');
+      return;
     }
-    if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
-      return 'Please enter a valid email address.';
+    if (!EMAIL_REGEX.test(email.trim())) {
+      setValidationError('Please enter a valid email address.');
+      return;
     }
     if (password.length < 6) {
-      return 'Password must be at least 6 characters.';
-    }
-    return '';
-  };
-
-  const handleRequestOtp = async () => {
-    const err = validateRegistrationDetails();
-    if (err) {
-      setValidationError(err);
+      setValidationError('Password must be at least 6 characters.');
       return;
     }
 
-    setValidationError('');
-    clearAuthError();
-
+    resetMessages();
     const result = await requestRegisterOtp({
       name: name.trim(),
       email: email.trim(),
@@ -92,13 +101,30 @@ export function AuthForm() {
     }
   };
 
+  const handleRequestResetOtp = async () => {
+    if (!EMAIL_REGEX.test(email.trim())) {
+      setValidationError('Please enter a valid email address.');
+      return;
+    }
+
+    resetMessages();
+    const result = await requestPasswordResetOtp({ email: email.trim() });
+
+    if (result.ok) {
+      setForgotStep('reset');
+      setResendCooldown(30);
+      setStatusMessage(result.message || `Reset code sent to ${email.trim()}.`);
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setValidationError('');
+    setSuccessMessage('');
     clearAuthError();
 
     if (mode === 'login') {
-      if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
+      if (!EMAIL_REGEX.test(email.trim())) {
         setValidationError('Please enter a valid email address.');
         return;
       }
@@ -110,25 +136,95 @@ export function AuthForm() {
       return;
     }
 
-    if (registerStep === 'details') {
-      await handleRequestOtp();
+    if (mode === 'register') {
+      if (registerStep === 'details') {
+        await handleRequestRegisterOtp();
+        return;
+      }
+      const cleanOtp = otp.trim();
+      if (!/^\d{6}$/.test(cleanOtp)) {
+        setValidationError('Please enter the 6-digit verification code from your email.');
+        return;
+      }
+      await verifyRegisterOtp({ email: email.trim(), otp: cleanOtp });
+      return;
+    }
+
+    // Forgot password flow
+    if (forgotStep === 'email') {
+      await handleRequestResetOtp();
       return;
     }
 
     const cleanOtp = otp.trim();
     if (!/^\d{6}$/.test(cleanOtp)) {
-      setValidationError('Please enter the 6-digit verification code from your email.');
+      setValidationError('Please enter the 6-digit reset code from your email.');
+      return;
+    }
+    if (newPassword.length < 6) {
+      setValidationError('New password must be at least 6 characters.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setValidationError('Passwords do not match.');
       return;
     }
 
-    await verifyRegisterOtp({
+    const result = await resetPasswordWithOtp({
       email: email.trim(),
       otp: cleanOtp,
+      newPassword,
     });
+
+    if (result.ok) {
+      setMode('login');
+      setForgotStep('email');
+      setOtp('');
+      setPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setStatusMessage('');
+      setSuccessMessage(result.message || 'Password updated! Sign in with your new password.');
+    }
   };
 
   const displayedError = validationError || authError;
-  const isOtpStep = mode === 'register' && registerStep === 'otp';
+  const isRegisterOtpStep = mode === 'register' && registerStep === 'otp';
+  const isForgotResetStep = mode === 'forgot' && forgotStep === 'reset';
+
+  const heading =
+    mode === 'login'
+      ? 'Welcome back'
+      : mode === 'register'
+      ? isRegisterOtpStep
+        ? 'Verify your email'
+        : 'Create your account'
+      : isForgotResetStep
+      ? 'Set a new password'
+      : 'Reset your password';
+
+  const subheading =
+    mode === 'login'
+      ? 'Sign in to access your synced task workspace.'
+      : mode === 'register'
+      ? isRegisterOtpStep
+        ? `Enter the 6-digit code sent to ${email.trim()}.`
+        : 'We will send a 6-digit verification code to your email.'
+      : isForgotResetStep
+      ? `Enter the 6-digit code sent to ${email.trim()} and your new password.`
+      : 'Enter your registered email address to receive a reset code.';
+
+  const submitLabel = authLoading
+    ? 'Please wait...'
+    : mode === 'login'
+    ? 'Sign In'
+    : mode === 'register'
+    ? isRegisterOtpStep
+      ? 'Verify & Create Account'
+      : 'Send Verification Code'
+    : isForgotResetStep
+    ? 'Update Password'
+    : 'Send Reset Code';
 
   return (
     <div className={styles.page}>
@@ -159,44 +255,34 @@ export function AuthForm() {
 
       <section className={styles.formPane} aria-label="Authentication form">
         <div className={styles.card}>
-          <h2 className={styles.heading}>
-            {mode === 'login'
-              ? 'Welcome back'
-              : isOtpStep
-              ? 'Verify your email'
-              : 'Create your account'}
-          </h2>
-          <p className={styles.subheading}>
-            {mode === 'login'
-              ? 'Sign in to access your synced task workspace.'
-              : isOtpStep
-              ? `Enter the 6-digit code sent to ${email.trim()}.`
-              : 'We will send a 6-digit verification code to your email.'}
-          </p>
+          <h2 className={styles.heading}>{heading}</h2>
+          <p className={styles.subheading}>{subheading}</p>
 
-          <div className={styles.tabs} role="tablist" aria-label="Authentication mode">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'login'}
-              className={`${styles.tab} ${mode === 'login' ? styles.tabActive : ''}`}
-              onClick={() => switchMode('login')}
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'register'}
-              className={`${styles.tab} ${mode === 'register' ? styles.tabActive : ''}`}
-              onClick={() => switchMode('register')}
-            >
-              Register
-            </button>
-          </div>
+          {mode !== 'forgot' && (
+            <div className={styles.tabs} role="tablist" aria-label="Authentication mode">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === 'login'}
+                className={`${styles.tab} ${mode === 'login' ? styles.tabActive : ''}`}
+                onClick={() => switchMode('login')}
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === 'register'}
+                className={`${styles.tab} ${mode === 'register' ? styles.tabActive : ''}`}
+                onClick={() => switchMode('register')}
+              >
+                Register
+              </button>
+            </div>
+          )}
 
           <form className={styles.form} onSubmit={handleSubmit} noValidate>
-            {isOtpStep ? (
+            {isRegisterOtpStep && (
               <>
                 {statusMessage && <div className={styles.infoBox}>{statusMessage}</div>}
 
@@ -226,9 +312,7 @@ export function AuthForm() {
                     onClick={() => {
                       setRegisterStep('details');
                       setOtp('');
-                      setStatusMessage('');
-                      setValidationError('');
-                      clearAuthError();
+                      resetMessages();
                     }}
                   >
                     Change email
@@ -237,13 +321,121 @@ export function AuthForm() {
                     type="button"
                     className={styles.linkBtn}
                     disabled={authLoading || resendCooldown > 0}
-                    onClick={handleRequestOtp}
+                    onClick={handleRequestRegisterOtp}
                   >
                     {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend code'}
                   </button>
                 </div>
               </>
-            ) : (
+            )}
+
+            {mode === 'forgot' && !isForgotResetStep && (
+              <>
+                <div className={styles.field}>
+                  <label className={styles.label} htmlFor="forgot-email">
+                    Email Address
+                  </label>
+                  <input
+                    id="forgot-email"
+                    type="email"
+                    className={styles.input}
+                    placeholder="you@example.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    autoComplete="email"
+                    autoFocus
+                    required
+                  />
+                </div>
+
+                <div className={styles.otpActions}>
+                  <button
+                    type="button"
+                    className={styles.linkBtn}
+                    onClick={() => switchMode('login')}
+                  >
+                    Back to Sign In
+                  </button>
+                </div>
+              </>
+            )}
+
+            {isForgotResetStep && (
+              <>
+                {statusMessage && <div className={styles.infoBox}>{statusMessage}</div>}
+
+                <div className={styles.field}>
+                  <label className={styles.label} htmlFor="reset-otp">
+                    6-Digit Reset Code
+                  </label>
+                  <input
+                    id="reset-otp"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    className={`${styles.input} ${styles.otpInput}`}
+                    placeholder="000000"
+                    value={otp}
+                    onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    autoFocus
+                    required
+                  />
+                </div>
+
+                <div className={styles.field}>
+                  <label className={styles.label} htmlFor="reset-new-password">
+                    New Password
+                  </label>
+                  <input
+                    id="reset-new-password"
+                    type="password"
+                    className={styles.input}
+                    placeholder="Minimum 6 characters"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    autoComplete="new-password"
+                    required
+                  />
+                </div>
+
+                <div className={styles.field}>
+                  <label className={styles.label} htmlFor="reset-confirm-password">
+                    Confirm New Password
+                  </label>
+                  <input
+                    id="reset-confirm-password"
+                    type="password"
+                    className={styles.input}
+                    placeholder="Re-enter new password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    autoComplete="new-password"
+                    required
+                  />
+                </div>
+
+                <div className={styles.otpActions}>
+                  <button
+                    type="button"
+                    className={styles.linkBtn}
+                    onClick={() => switchMode('login')}
+                  >
+                    Back to Sign In
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.linkBtn}
+                    disabled={authLoading || resendCooldown > 0}
+                    onClick={handleRequestResetOtp}
+                  >
+                    {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend code'}
+                  </button>
+                </div>
+              </>
+            )}
+
+            {mode !== 'forgot' && !isRegisterOtpStep && (
               <>
                 {mode === 'register' && (
                   <div className={styles.field}>
@@ -293,8 +485,25 @@ export function AuthForm() {
                     autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                     required
                   />
+                  {mode === 'login' && (
+                    <div className={styles.forgotRow}>
+                      <button
+                        type="button"
+                        className={styles.linkBtn}
+                        onClick={() => switchMode('forgot')}
+                      >
+                        Forgot password?
+                      </button>
+                    </div>
+                  )}
                 </div>
               </>
+            )}
+
+            {successMessage && (
+              <div className={styles.successBox} role="status">
+                {successMessage}
+              </div>
             )}
 
             {displayedError && (
@@ -304,13 +513,7 @@ export function AuthForm() {
             )}
 
             <button type="submit" className={styles.submitBtn} disabled={authLoading}>
-              {authLoading
-                ? 'Please wait...'
-                : mode === 'login'
-                ? 'Sign In'
-                : isOtpStep
-                ? 'Verify & Create Account'
-                : 'Send Verification Code'}
+              {submitLabel}
             </button>
           </form>
 
