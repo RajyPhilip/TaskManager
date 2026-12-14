@@ -60,7 +60,18 @@ MONGODB_URI=mongodb+srv://<username>:<password>@<cluster>.mongodb.net/taskmanage
 JWT_SECRET=your_long_random_secret_string
 JWT_EXPIRES_IN=7d
 CLIENT_URL=http://localhost:5173
+
+# Google Gmail SMTP (required for email OTP registration)
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=465
+SMTP_USER=your_gmail@gmail.com
+SMTP_PASS=your_16_char_gmail_app_password
+SMTP_FROM=TaskFlow <your_gmail@gmail.com>
 ```
+
+> **How to get a Gmail App Password (`SMTP_PASS`):**
+> 1. Enable **2-Step Verification** on your Google Account.
+> 2. Visit [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords), create an app password (e.g. "TaskFlow"), and paste the 16-character password (no spaces) into `SMTP_PASS`.
 
 ### Install & Run
 ```bash
@@ -99,6 +110,11 @@ git push -u origin main
    - `JWT_SECRET` — A strong random secret string.
    - `JWT_EXPIRES_IN` — `7d`
    - `NODE_ENV` — `production`
+   - `SMTP_HOST` — `smtp.gmail.com`
+   - `SMTP_PORT` — `465`
+   - `SMTP_USER` — Your Gmail address
+   - `SMTP_PASS` — Your 16-character Gmail App Password
+   - `SMTP_FROM` — `TaskFlow <your_gmail@gmail.com>`
 4. Click **Deploy**.
    - Frontend is served at `https://<your-app>.vercel.app`
    - Backend API is served at `https://<your-app>.vercel.app/api/*` (test with `/api/health`)

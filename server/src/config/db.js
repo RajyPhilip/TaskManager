@@ -1,41 +1,38 @@
+
 const mongoose = require('mongoose');
 
-/**
- * Cached connection across serverless invocations (Vercel) to avoid
- * opening a new MongoDB connection on every request.
- */
-let cached = global._mongooseCache;
+let connectionPromise = null;
 
-if (!cached) {
-  cached = global._mongooseCache = { conn: null, promise: null };
-}
-
-async function connectDB() {
-  const uri = process.env.MONGODB_URI;
-  if (!uri) {
-    throw new Error('MONGODB_URI environment variable is not defined');
+const connectDB = async () => {
+  // Already connected
+  if (mongoose.connection.readyState === 1) {
+    return mongoose.connection;
   }
 
-  if (cached.conn) {
-    return cached.conn;
+  // Connection is already being established
+  if (connectionPromise) {
+    return connectionPromise;
   }
 
-  if (!cached.promise) {
-    cached.promise = mongoose
-      .connect(uri, {
-        bufferCommands: false,
-      })
-      .then((mongooseInstance) => mongooseInstance);
+  if (!process.env.MONGODB_URI) {
+    throw new Error('MONGODB_URI is not configured');
   }
 
-  try {
-    cached.conn = await cached.promise;
-  } catch (err) {
-    cached.promise = null;
-    throw err;
-  }
+  connectionPromise = mongoose
+    .connect(process.env.MONGODB_URI)
+    .then((connection) => {
+      console.log('MongoDB Atlas Connected Successfully');
+      console.log(`Database: ${connection.connection.name}`);
 
-  return cached.conn;
-}
+      return connection.connection;
+    })
+    .catch((error) => {
+      connectionPromise = null;
+      console.error('MongoDB Connection Failed:', error.message);
+      throw error;
+    });
+
+  return connectionPromise;
+};
 
 module.exports = connectDB;

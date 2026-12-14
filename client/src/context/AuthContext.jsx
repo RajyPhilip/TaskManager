@@ -70,16 +70,30 @@ export function AuthProvider({ children }) {
     [persistAuth]
   );
 
-  const register = useCallback(
+  const requestRegisterOtp = useCallback(async (payload) => {
+    setAuthLoading(true);
+    setAuthError('');
+    try {
+      const res = await authApi.requestRegisterOtp(payload);
+      return { ok: true, message: res.message };
+    } catch (err) {
+      setAuthError(err.message || 'Failed to send verification code.');
+      return { ok: false };
+    } finally {
+      setAuthLoading(false);
+    }
+  }, []);
+
+  const verifyRegisterOtp = useCallback(
     async (payload) => {
       setAuthLoading(true);
       setAuthError('');
       try {
-        const res = await authApi.register(payload);
+        const res = await authApi.verifyRegisterOtp(payload);
         persistAuth(res.token, res.user);
         return true;
       } catch (err) {
-        setAuthError(err.message || 'Registration failed.');
+        setAuthError(err.message || 'Verification failed.');
         return false;
       } finally {
         setAuthLoading(false);
@@ -117,7 +131,8 @@ export function AuthProvider({ children }) {
       authLoading,
       authError,
       login,
-      register,
+      requestRegisterOtp,
+      verifyRegisterOtp,
       continueAsGuest,
       logout,
       clearAuthError,
@@ -129,7 +144,8 @@ export function AuthProvider({ children }) {
       authLoading,
       authError,
       login,
-      register,
+      requestRegisterOtp,
+      verifyRegisterOtp,
       continueAsGuest,
       logout,
       clearAuthError,

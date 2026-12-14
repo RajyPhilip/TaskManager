@@ -2,6 +2,7 @@
   --bg: #f4f6fb;
   --surface: #ffffff;
   --surface-muted: #f8fafc;
+  --header-bg: rgba(255, 255, 255, 0.85);
   --text: #0f172a;
   --text-muted: #64748b;
   --border: #e2e8f0;
@@ -26,6 +27,7 @@
   --bg: #0b1120;
   --surface: #111827;
   --surface-muted: #1e293b;
+  --header-bg: rgba(17, 24, 39, 0.85);
   --text: #f1f5f9;
   --text-muted: #94a3b8;
   --border: #1e293b;
@@ -52,12 +54,19 @@ html,
 body {
   margin: 0;
   padding: 0;
+  min-height: 100vh;
   font-family: var(--font-sans);
   background-color: var(--bg);
   color: var(--text);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+#root {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
 }
 
 button,

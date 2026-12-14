@@ -37,8 +37,10 @@ async function request(endpoint, options = {}) {
 }
 
 export const authApi = {
-  register: (payload) =>
-    request('/auth/register', { method: 'POST', body: JSON.stringify(payload) }),
+  requestRegisterOtp: (payload) =>
+    request('/auth/register/request-otp', { method: 'POST', body: JSON.stringify(payload) }),
+  verifyRegisterOtp: (payload) =>
+    request('/auth/register/verify-otp', { method: 'POST', body: JSON.stringify(payload) }),
   login: (payload) =>
     request('/auth/login', { method: 'POST', body: JSON.stringify(payload) }),
   getMe: () => request('/auth/me'),

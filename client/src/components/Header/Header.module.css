@@ -1,16 +1,18 @@
 .header {
-  background: var(--surface);
+  width: 100%;
+  background: var(--header-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border);
   position: sticky;
   top: 0;
-  z-index: 20;
+  z-index: 30;
   box-shadow: var(--shadow-sm);
 }
 
 .inner {
-  max-width: 900px;
-  margin: 0 auto;
-  padding: 0.9rem 1.25rem;
+  width: 100%;
+  padding: 0.78rem clamp(1rem, 3vw, 2.5rem);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -20,91 +22,192 @@
 .brand {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
+  gap: 0.75rem;
+  min-width: 0;
 }
 
 .logo {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: var(--accent);
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
   color: #ffffff;
   display: grid;
   place-items: center;
-  font-weight: 700;
+  font-weight: 800;
   font-size: 1rem;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
+  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .title {
   margin: 0;
-  font-size: 1.15rem;
+  font-size: 1.18rem;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+
+.versionTag {
+  font-size: 0.68rem;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0.12rem 0.42rem;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .subtitle {
   margin: 0;
-  font-size: 0.75rem;
+  font-size: 0.76rem;
   color: var(--text-muted);
+}
+
+.statusStrip {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.32rem 0.55rem;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+}
+
+.statChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.statValue {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.syncBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.22rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.syncBadgeGuest {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.syncDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
 }
 
 .actions {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
+  gap: 0.55rem;
 }
 
-.userBadge {
+.userPill {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  padding: 0.35rem 0.7rem;
+  gap: 0.5rem;
+  padding: 0.28rem 0.72rem 0.28rem 0.32rem;
   border-radius: 999px;
   background: var(--surface-muted);
   border: 1px solid var(--border);
-  font-size: 0.82rem;
-  font-weight: 500;
+  font-size: 0.84rem;
+  font-weight: 600;
+  max-width: 190px;
 }
 
-.modeDot {
-  width: 7px;
-  height: 7px;
+.avatar {
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
   border-radius: 50%;
-  background: var(--success);
+  background: var(--accent);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  font-size: 0.72rem;
+  font-weight: 700;
 }
 
-.guestDot {
-  background: var(--warning);
+.userName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.iconBtn {
+.actionBtn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.4rem;
-  padding: 0.48rem 0.65rem;
-  border-radius: var(--radius-sm);
+  padding: 0.48rem 0.78rem;
+  border-radius: 9px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
-  font-size: 0.85rem;
-  font-weight: 500;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
+  font-size: 0.84rem;
+  font-weight: 600;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
-.iconBtn:hover {
+.actionBtn:hover {
   background: var(--surface-muted);
   border-color: var(--text-muted);
 }
 
-.logoutLabel {
+.logoutBtn:hover {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.btnLabel {
   display: inline;
 }
 
-@media (max-width: 540px) {
-  .subtitle,
-  .logoutLabel {
+@media (max-width: 900px) {
+  .statusStrip {
     display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .subtitle,
+  .versionTag,
+  .btnLabel,
+  .userName {
+    display: none;
+  }
+
+  .userPill {
+    padding: 0.25rem;
+  }
+
+  .actionBtn {
+    padding: 0.48rem 0.58rem;
   }
 }

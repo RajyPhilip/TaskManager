@@ -1,8 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useDebounce } from '../hooks/useDebounce';
 import { tasksApi } from '../services/api';
 import { getTasksStorageKey, safeGetItem, safeSetItem } from '../utils/storage';
 import { filterAndSortTasks } from '../utils/taskHelpers';
 import { useAuth } from './AuthContext';
+
+export const PAGE_SIZE = 10;
 
 const TaskContext = createContext(null);
 
@@ -25,6 +28,14 @@ export function TaskProvider({ children }) {
   const [sortBy, setSortBy] = useState('newest');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+
+  const debouncedSearchQuery = useDebounce(searchQuery, 300);
+
+  // Reset to page 1 when filters or debounced search change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [filter, categoryFilter, sortBy, debouncedSearchQuery]);
 
   // Load tasks on auth state change
   useEffect(() => {
@@ -205,16 +216,29 @@ export function TaskProvider({ children }) {
       filterAndSortTasks(tasks, {
         filter,
         categoryFilter,
-        searchQuery,
+        searchQuery: debouncedSearchQuery,
         sortBy,
       }),
-    [tasks, filter, categoryFilter, searchQuery, sortBy]
+    [tasks, filter, categoryFilter, debouncedSearchQuery, sortBy]
   );
+
+  const totalPages = Math.max(1, Math.ceil(filteredTasks.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+
+  const paginatedTasks = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filteredTasks.slice(start, start + PAGE_SIZE);
+  }, [filteredTasks, safePage]);
 
   const value = useMemo(
     () => ({
       tasks,
       filteredTasks,
+      paginatedTasks,
+      currentPage: safePage,
+      totalPages,
+      pageSize: PAGE_SIZE,
+      setCurrentPage,
       stats,
       loading,
       error,
@@ -225,6 +249,7 @@ export function TaskProvider({ children }) {
       categoryFilter,
       setCategoryFilter,
       searchQuery,
+      debouncedSearchQuery,
       setSearchQuery,
       addTask,
       updateTask,
@@ -236,6 +261,9 @@ export function TaskProvider({ children }) {
     [
       tasks,
       filteredTasks,
+      paginatedTasks,
+      safePage,
+      totalPages,
       stats,
       loading,
       error,
@@ -243,6 +271,7 @@ export function TaskProvider({ children }) {
       sortBy,
       categoryFilter,
       searchQuery,
+      debouncedSearchQuery,
       addTask,
       updateTask,
       toggleTask,

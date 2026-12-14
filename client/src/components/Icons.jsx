@@ -1,3 +1,16 @@
+export function TaskManagerIcon() {
+  return (
+    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="5" y="4" width="14" height="17" rx="2.5" />
+      <path d="M9 2.5h6a1 1 0 0 1 1 1V5H8V3.5a1 1 0 0 1 1-1z" />
+      <path d="M8.5 11l1.5 1.5 2.5-2.5" />
+      <line x1="14" y1="11" x2="16.5" y2="11" />
+      <path d="M8.5 16l1.5 1.5 2.5-2.5" />
+      <line x1="14" y1="16" x2="16.5" y2="16" />
+    </svg>
+  );
+}
+
 export function SunIcon() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
